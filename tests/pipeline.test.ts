@@ -8,7 +8,7 @@ describe("tasks", () => {
     it("ships 243 tasks in two suites", async () => {
         const tasks = await listTasks();
         expect(tasks).toHaveLength(243);
-        expect(new Set(tasks.map((t) => t.suite))).toEqual(new Set(["basic-shapes", "pptc"]));
+        expect(new Set(tasks.map((t) => t.suite))).toEqual(new Set(["basic-shapes", "pptc-enhanced"]));
     });
 
     it("every check suite only references slides that exist in its input deck", async () => {

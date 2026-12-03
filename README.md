@@ -4,7 +4,7 @@
 
 SlideEditBench measures whether an agent can carry out the kind of layout edits people actually ask for: *"add a fourth column and align everything"*, *"delete the 2019 point from the timeline and redistribute the rest"*, *"make the blue box taller and resize the text accordingly"*. Each task is a real `.pptx` plus a natural-language request. The agent returns an edited `.pptx`, which is scored by **deterministic geometry checks** and a **vision-based LLM-as-a-judge**.
 
-- **243 tasks** in two suites: 40 hand-built shape-layout tasks and 203 tasks on real-world slide templates.
+- **243 tasks** in two suites: 40 hand-built shape-layout tasks, and 203 harder layout tasks built on the slide decks of the published [PPTC benchmark](https://github.com/gydpku/PPTC) (Guo et al., 2023).
 - **1,523 deterministic checks** (counts, alignment, equal spacing, sizes, boundaries, text and formatting) and **268 LLM-judge rubrics**.
 - **Agent-agnostic.** The only interface is *.pptx in → .pptx out*, so python-pptx scripts, Office add-ins, computer-use agents and code-generating LLMs can all be compared on the same footing.
 - **Runs locally or as a service.** A CLI for batch evaluation, plus an HTTP API for evaluating remote agents (AgentBeats-style "green agent").
@@ -59,17 +59,32 @@ SlideEditBench measures whether an agent can carry out the kind of layout edits 
 | suite | tasks | simple | medium | complex | what it covers |
 |---|---:|---:|---:|---:|---|
 | `basic-shapes` | 40 | 10 | 23 | 7 | Purpose-built slides with columns, boxes, lines and text: add, align, distribute, resize, restyle |
-| `pptc` | 203 | 55 | 118 | 30 | Real-world templates (timelines, team pages, agendas, charts, maps, flowcharts, tables) with realistic, sometimes sloppy requests |
+| `pptc-enhanced` | 203 | 55 | 118 | 30 | Single slides from the 50 PPTC decks (timelines, team pages, agendas, charts, maps, flowcharts, tables), with new layout requests written for this benchmark |
+
+### From PPTC to layout editing
+
+The `pptc-enhanced` suite reuses the slide decks of **PPTC** ([Guo et al., 2023](https://arxiv.org/abs/2311.01767), [repo](https://github.com/gydpku/PPTC), MIT). The 50 `long_slides` decks are real presentation templates of 20–30 slides each. PPTC pairs them with multi-turn instructions that each change a single attribute and are graded by comparing API calls and file attributes, for example *"make the title on slide 3 black"* or *"rotate the first image on slide 4 by 75°"*.
+
+SlideEditBench keeps the decks but asks for something harder:
+
+| | PPTC (original) | SlideEditBench `pptc-enhanced` suite |
+|---|---|---|
+| unit of work | multi-slide deck, multi-turn session | one slide per task |
+| request | change one attribute of one object | restructure a layout: delete or add elements, then realign, redistribute or resize the rest |
+| what the agent must work out | which API call to make | the target geometry of many shapes at once, preserving everything else |
+| grading | API sequence / attribute match | geometry checks (alignment, spacing, sizes, bounds, counts) plus a vision LLM judge |
+
+Each `pptc-enhanced` task isolates one slide of a PPTC deck. The case id encodes its origin: `25c-medium` is the third task on PPTC deck `25`. All 50 decks are used, with 3–7 tasks each. All requests, checks and judge rubrics were written for SlideEditBench; no PPTC instructions are reused.
 
 Each task lives in `tasks/<suite>/<case>/`:
 
 ```
-tasks/pptc/25c-medium/
+tasks/pptc-enhanced/25c-medium/
 ├── input.pptx           # the deck to edit
 ├── prompt.md            # the request, verbatim
 ├── checks.ts            # deterministic checks + llm_judge config
 ├── judge-questions.md   # cached LLM-judge rubric (committed for comparability)
-└── reference.pptx       # a hand-made target (72 pptc tasks)
+└── reference.pptx       # a hand-made target (72 pptc-enhanced tasks)
 ```
 
 Some example requests:
@@ -78,9 +93,9 @@ Some example requests:
 |---|---|
 | `basic-shapes/4-simple` | Add a fourth column to the existing columns and align |
 | `basic-shapes/12-complex` | Please add a forth horizontal box underneath that has the takeaway of the three boxes. Make it have black filling with red borders and white text. Add the summary yourself. Align everything accordingly… |
-| `pptc/0c-medium` | Please change the left and the right side of the slide, make sure all the text now aligns to the right. |
-| `pptc/25c-medium` | Please delete the 2019 point off the timeline and align/distribute the remaining points accordingly. |
-| `pptc/26b-complex` | Add a 3rd row (2x3 grid) to the services – just copy the Services 3 and 4, make all smaller so that they fit the slide, and change them to "Service Five" and "Service Six". |
+| `pptc-enhanced/0c-medium` | Please change the left and the right side of the slide, make sure all the text now aligns to the right. |
+| `pptc-enhanced/25c-medium` | Please delete the 2019 point off the timeline and align/distribute the remaining points accordingly. |
+| `pptc-enhanced/26b-complex` | Add a 3rd row (2x3 grid) to the services – just copy the Services 3 and 4, make all smaller so that they fit the slide, and change them to "Service Five" and "Service Six". |
 
 The typos and shorthand ("Pls", "forth") are intentional: they are how people actually write requests.
 
@@ -100,14 +115,14 @@ Browse the tasks:
 
 ```bash
 npm run cli -- list
-npm run cli -- show pptc/25c-medium
-npm run cli -- extract tasks/pptc/25c-medium/input.pptx | head -50
+npm run cli -- show pptc-enhanced/25c-medium
+npm run cli -- extract tasks/pptc-enhanced/25c-medium/input.pptx | head -50
 ```
 
 Score a single edited deck:
 
 ```bash
-npm run cli -- evaluate pptc/49b-medium tasks/pptc/49b-medium/reference.pptx
+npm run cli -- evaluate pptc-enhanced/49b-medium tasks/pptc-enhanced/49b-medium/reference.pptx
 ```
 
 ```
@@ -150,8 +165,8 @@ npm run serve                                  # http://localhost:5050
 | `POST` | `/tasks/:suite/:case/evaluate[?judge=1]` | raw `.pptx` body → full result JSON |
 
 ```bash
-curl -s localhost:5050/tasks/pptc/49b-medium | jq .prompt
-curl -s -X POST --data-binary @edited.pptx localhost:5050/tasks/pptc/49b-medium/evaluate | jq .weightedScore
+curl -s localhost:5050/tasks/pptc-enhanced/49b-medium | jq .prompt
+curl -s -X POST --data-binary @edited.pptx localhost:5050/tasks/pptc-enhanced/49b-medium/evaluate | jq .weightedScore
 ```
 
 ### Rules of the road
@@ -256,6 +271,17 @@ Thanks to **Tim Offermanns** for his help building the benchmark cases, and to *
 }
 ```
 
+If you use the `pptc-enhanced` suite, please also cite PPTC, whose decks it is built on:
+
+```bibtex
+@article{guo2023pptc,
+  title   = {PPTC Benchmark: Evaluating Large Language Models for PowerPoint Task Completion},
+  author  = {Guo, Yiduo and Zhang, Zekai and Liang, Yaobo and Zhao, Dongyan and Nan, Duan},
+  journal = {arXiv preprint arXiv:2311.01767},
+  year    = {2023}
+}
+```
+
 ## License
 
-Code is released under the [MIT License](LICENSE). The slide templates in `tasks/pptc` come from free template providers (Canva, SlidesCarnival) and remain subject to their original licenses; see [tasks/NOTICE.md](tasks/NOTICE.md).
+Code, prompts, checks and judge rubrics are released under the [MIT License](LICENSE). The decks in `tasks/pptc-enhanced` are single slides taken from the PPTC benchmark (MIT), whose decks are in turn based on free templates (Canva, SlidesCarnival); see [tasks/NOTICE.md](tasks/NOTICE.md).

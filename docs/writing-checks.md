@@ -901,7 +901,7 @@ Task: Transform a vertical statistic layout to horizontal (left/center/right pos
 
 - **Schema**: `src/schema.ts`
 - **Examples**: `tasks/basic-shapes/*/checks.ts`
-- **Recent work**: `tasks/pptc/37a-*/checks.ts`, `tasks/pptc/37b-*/checks.ts`
+- **Recent work**: `tasks/pptc-enhanced/37a-*/checks.ts`, `tasks/pptc-enhanced/37b-*/checks.ts`
 - **Slide model**: `src/model.ts`, `extractor/extract.py`
 
 ---
